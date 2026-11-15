@@ -36,6 +36,8 @@ mkdir -p ~/.claude/skills/check-usage
 cp ./claude-skill-check-usage.md ~/.claude/skills/check-usage/SKILL.md
 mkdir -p ~/.claude/skills/repos-status
 cp ./claude-skill-repos-status.md ~/.claude/skills/repos-status/SKILL.md
+mkdir -p ~/.claude/skills/update-ip
+cp ./claude-skill-update-ip.md ~/.claude/skills/update-ip/SKILL.md
 CLAUDE_USAGE=$(command -v claude-usage || echo "$HOME/.local/bin/claude-usage")
 if [ -x "$CLAUDE_USAGE" ]; then
     "$CLAUDE_USAGE" --install-hook || true

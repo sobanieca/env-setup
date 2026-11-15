@@ -149,6 +149,11 @@ mkdir -p $HOME/.claude/skills/repos-status
 wget $BASE_URL"claude-skill-repos-status.md" -O $HOME/.claude/skills/repos-status/SKILL.md
 echo "claude repos-status skill updated."
 
+echo "Updating claude update-ip skill..."
+mkdir -p $HOME/.claude/skills/update-ip
+wget $BASE_URL"claude-skill-update-ip.md" -O $HOME/.claude/skills/update-ip/SKILL.md
+echo "claude update-ip skill updated."
+
 CLAUDE_USAGE=$(command -v claude-usage || echo "$HOME/.local/bin/claude-usage")
 if [ -x "$CLAUDE_USAGE" ]; then
     echo "Installing claude-usage Stop hook..."
