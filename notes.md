@@ -47,12 +47,6 @@ locked out, reboot the machine from the provider's panel and log in again. To tu
 The user has no password, so it can log in only with the SSH key. To log in from the provider's web console, set one:
 `sudo passwd $USER`.
 
-### No limit on SSH logins
-
-`maxsyslogins` (`/etc/security/limits.d/90-maxsyslogins.conf`) is not used any more, so SSH settings such as
-`ClientAliveInterval` do not have to account for a one-login limit. If a server still has that file from an earlier
-setup, delete it.
-
 ## Connect
 
 `ssh-new-host` writes a `Host` block with keep-alives, connection sharing (`ControlMaster`) and one `LocalForward`
