@@ -11,7 +11,7 @@
 # Asks for a connection name, hostname, user, port, identity file and ports to
 # forward, then:
 #   - appends a Host block to ~/.ssh/config (ControlMaster, keep-alives,
-#     LocalForward per port)
+#     host key stored under NAME, LocalForward per port)
 #   - creates ~/.ssh/cm (ControlPath sockets) with mode 700
 #   - appends to ~/.bashrc:
 #       NAME              alias for 'ssh NAME'
@@ -132,10 +132,12 @@ Host $NAME
     Port $PORT
     IdentityFile $IDENTITY
     IdentitiesOnly yes
+    HostKeyAlias $NAME
+    CheckHostIP no
 
     TCPKeepAlive yes
     ServerAliveInterval 15
-    ServerAliveCountMax 20
+    ServerAliveCountMax 3
     LogLevel QUIET
 
     ControlMaster auto

@@ -60,11 +60,15 @@ ssh -O exit my-dev        # close the shared connection and all its forwards
 ```
 
 - All sessions and forwards share one connection, so `fwd-NAME` needs no second login. They also go down together if
-  it drops. If connecting hangs after a network drop, run `ssh -O exit NAME`.
+  it drops. After a network drop the connection closes itself within 45 seconds (`ServerAliveInterval 15` x
+  `ServerAliveCountMax 3`) and a new `ssh` connects again. To close it right away, run `ssh -O exit NAME`.
 - `ControlPersist 10m` keeps the connection up for 10 minutes after the last session closes. Forwards added with
   `fwd-NAME` last only as long as the connection, put ports you always need into the config.
 - `ssh-host-ip` without arguments lists the hosts with their HostName. `ssh-host-ip my-dev 203.0.113.7` changes the
   address and first closes a shared connection still open to the old one.
+- The server's host key is stored in `~/.ssh/known_hosts` under the connection name (`HostKeyAlias NAME`), not
+  under its IP, so a server with a dynamic IP does not ask to confirm the fingerprint again after an IP change. A
+  different machine answering on that IP still triggers the "host key changed" warning.
 - To remove a host, delete its `# ssh-new-host: NAME` blocks from `~/.ssh/config` and `~/.bashrc`.
 - To install the client tools to `~/tools` instead of running them with `bash -c`:
 

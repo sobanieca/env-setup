@@ -482,7 +482,7 @@ AllowUsers $NEW_USER
 MaxAuthTries 3
 X11Forwarding no
 AllowTcpForwarding yes
-ClientAliveInterval 0
+ClientAliveInterval 120
 EOF
 chmod 644 "$SSHD_DROPIN"
 
@@ -540,7 +540,7 @@ EXPECTED=(
     "maxauthtries 3"
     "x11forwarding no"
     "allowtcpforwarding yes"
-    "clientaliveinterval 0"
+    "clientaliveinterval 120"
 )
 # -C applies Match blocks, as for a real connection of that user
 for ctx_user in "$NEW_USER" root; do
