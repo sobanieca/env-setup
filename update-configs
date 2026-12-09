@@ -154,6 +154,11 @@ mkdir -p $HOME/.claude/skills/update-ip
 wget $BASE_URL"claude-skill-update-ip.md" -O $HOME/.claude/skills/update-ip/SKILL.md
 echo "claude update-ip skill updated."
 
+echo "Updating claude long-goal skill..."
+mkdir -p $HOME/.claude/skills/long-goal
+wget $BASE_URL"claude-skill-long-goal.md" -O $HOME/.claude/skills/long-goal/SKILL.md
+echo "claude long-goal skill updated."
+
 CLAUDE_USAGE=$(command -v claude-usage || echo "$HOME/.local/bin/claude-usage")
 if [ -x "$CLAUDE_USAGE" ]; then
     echo "Installing claude-usage Stop hook..."
