@@ -1,6 +1,6 @@
 ---
 name: long-goal
-description: Set up a big goal so Claude Code keeps working on it unattended across usage limits - a GOAL.md file as the memory, and a loop that starts Claude again after the 5-hour or weekly limit resets. Use when asked to work on a large goal without supervision, to keep going after usage limits are reached, or to resume automatically when the limit unlocks.
+description: Set up a big goal so Claude Code keeps working on it unattended across usage limits - a GOAL.md file as the memory, and goal-loop.sh, a shell loop that runs headless claude -p again after the 5-hour or weekly limit resets. Use when asked to work on a large goal without supervision, to keep going after usage limits are reached, or to resume automatically when the limit unlocks.
 ---
 
 The person wants a big goal done without watching it, through one or more usage-limit resets. A run that hits a limit
@@ -39,7 +39,7 @@ STATUS: IN PROGRESS
 
 ## 2. The rules each run follows
 
-Every run, interactive or headless, works the same way:
+Every run of the loop works the same way:
 
 1. Read GOAL.md - Progress and Blocked first.
 2. Take the first unchecked item, implement it, verify it (tests, lint, a run).
@@ -50,19 +50,8 @@ Every run, interactive or headless, works the same way:
 
 ## 3. Start the loop
 
-Offer both ways; recommend B for anything that runs overnight or over several limit windows.
-
-**A - `/loop` inside the session.** The person types it in a session running in tmux:
-
-```
-/loop Work on GOAL.md following its rules: next unchecked item, verify, commit, update Progress. Stop the loop when STATUS is DONE or BLOCKED.
-```
-
-Without an interval Claude paces itself; each wake-up is at most an hour later, so the first one after a limit reset
-continues the work. Weak spot: if a run fails before it schedules its next wake-up, the loop can end.
-
-**B - a shell loop around headless `claude -p`** (most reliable: every pass is a fresh run, a run that fails on the limit
-is just retried later). Write `goal-loop.sh` next to GOAL.md:
+Run every pass as a fresh headless `claude -p` from a shell loop: a run that fails on the limit is just retried later,
+and no conversation has to survive. Write `goal-loop.sh` next to GOAL.md:
 
 ```bash
 #!/usr/bin/env bash
