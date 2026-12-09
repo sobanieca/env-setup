@@ -56,6 +56,7 @@ and no conversation has to survive. Write `goal-loop.sh` next to GOAL.md:
 ```bash
 #!/usr/bin/env bash
 cd "$(dirname "$0")"
+[ -f GOAL.md ] || { echo "GOAL.md not found in $PWD" >&2; exit 1; }
 PROMPT='Continue the goal in GOAL.md. Read Progress and Blocked, do the next unchecked item, verify it, commit if the git rules allow, tick it and add a Progress line. Write any action that was denied or needs the person to Blocked. Set STATUS: DONE when "Done when" holds, STATUS: BLOCKED when nothing can move on without the person.'
 until grep -qE '^STATUS: (DONE|BLOCKED)' GOAL.md; do
   echo "=== $(date -Is)" >> goal.log
