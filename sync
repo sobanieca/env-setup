@@ -35,6 +35,8 @@ mkdir -p ~/.claude/skills/check-usage
 cp ./claude-skill-check-usage.md ~/.claude/skills/check-usage/SKILL.md
 mkdir -p ~/.claude/skills/repos-status
 cp ./claude-skill-repos-status.md ~/.claude/skills/repos-status/SKILL.md
+mkdir -p ~/.claude/skills/short
+cp ./claude-skill-short.md ~/.claude/skills/short/SKILL.md
 mkdir -p ~/.claude/skills/update-ip
 cp ./claude-skill-update-ip.md ~/.claude/skills/update-ip/SKILL.md
 rm -rf ~/.claude/skills/long-goal ~/.claude/skills/long-goal-status

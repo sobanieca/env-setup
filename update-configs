@@ -145,6 +145,11 @@ mkdir -p $HOME/.claude/skills/repos-status
 wget $BASE_URL"claude-skill-repos-status.md" -O $HOME/.claude/skills/repos-status/SKILL.md
 echo "claude repos-status skill updated."
 
+echo "Updating claude short skill..."
+mkdir -p $HOME/.claude/skills/short
+wget $BASE_URL"claude-skill-short.md" -O $HOME/.claude/skills/short/SKILL.md
+echo "claude short skill updated."
+
 echo "Updating claude update-ip skill..."
 mkdir -p $HOME/.claude/skills/update-ip
 wget $BASE_URL"claude-skill-update-ip.md" -O $HOME/.claude/skills/update-ip/SKILL.md
