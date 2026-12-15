@@ -16,7 +16,9 @@
 #
 # Steps:
 #   - git identity, GitHub CLI and its login (also used as git credentials)
-#   - Docker, with published ports bound to 127.0.0.1 instead of 0.0.0.0
+#   - Docker, with published ports bound to 127.0.0.1 instead of 0.0.0.0, on
+#     every network, and a DOCKER-USER block in ufw that drops outside access
+#     to containers, also to ports published on 0.0.0.0 or [::]
 #   - jsonr, sqlr, remote-file-manager (rfm) and todoer
 #   - lock SSH to the IP of the current login (block in ~/.bashrc)
 #   - Claude Code login, claude-rc-service and claude-ping-cron for ~/code
@@ -29,6 +31,8 @@ set -euo pipefail
 BASE_URL="https://raw.githubusercontent.com/sobanieca/env-setup/master"
 LOCK_BEGIN="# >>> env-setup: lock-ssh-ip >>>"
 LOCK_END="# <<< env-setup: lock-ssh-ip <<<"
+DOCKER_USER_BEGIN="# >>> env-setup: docker-user >>>"
+DOCKER_USER_END="# <<< env-setup: docker-user <<<"
 CODE_DIR="$HOME/code"
 
 if [[ -t 1 ]]; then
@@ -144,7 +148,7 @@ echo "${B}Summary${N}"
 echo "  git:           $GIT_NAME <$GIT_EMAIL>"
 echo "  Lock SSH IP:   $LOCK_IP (port $SSH_PORT)"
 echo "  Claude:        $CLAUDE_SERVICES (claude-rc-service, claude-ping-cron in $CODE_DIR)"
-echo "  Installs:      GitHub CLI, Docker (ports on 127.0.0.1), jsonr, sqlr, rfm, todoer"
+echo "  Installs:      GitHub CLI, Docker (ports on 127.0.0.1, no outside access), jsonr, sqlr, rfm, todoer"
 echo
 if (( ! ASSUME_YES )); then
     confirm "Continue?" || { echo "Aborted, nothing changed."; exit 1; }
@@ -199,11 +203,17 @@ sudo usermod -aG docker "$USER"
 
 step "Configuring Docker: published ports on 127.0.0.1, log rotation"
 # Docker writes its own iptables rules, ufw does not filter published ports.
-# "ip" makes '-p 8080:80' bind to 127.0.0.1. To expose a port, give the
-# address explicitly: -p 0.0.0.0:8080:80
+# "ip" makes '-p 8080:80' bind to 127.0.0.1 on the default bridge,
+# host_binding_ipv4 does the same on every network created afterwards
+# (Compose makes one per project); without it they bind 0.0.0.0 and [::].
 cat >"$TMP/daemon.json" <<'EOF'
 {
   "ip": "127.0.0.1",
+  "default-network-opts": {
+    "bridge": {
+      "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"
+    }
+  },
   "log-driver": "json-file",
   "log-opts": {
     "max-size": "10m",
@@ -220,6 +230,38 @@ if dockerd --help 2>/dev/null | grep -q -- '--validate'; then
     sudo dockerd --validate --config-file /etc/docker/daemon.json >/dev/null ||
         die "dockerd rejected /etc/docker/daemon.json"
 fi
+
+step "Blocking outside access to containers (DOCKER-USER in ufw)"
+# Backstop for ports published on 0.0.0.0 or [::] by hand. ufw loads
+# after.rules and after6.rules on boot and on reload, the chain declaration
+# flushes DOCKER-USER first, and Docker leaves the chain's rules alone.
+# Traffic from the containers' own bridges and replies to their connections
+# pass; new connections from anywhere else to a container are dropped. The
+# host reaches published ports without FORWARD, so it is not affected.
+cat >"$TMP/docker-user.rules" <<EOF
+$DOCKER_USER_BEGIN
+# Written by env-setup dev-setup, which rewrites this block when run again.
+# To let in a VPN, or to open a published host port to everyone, add above
+# the DROP lines, e.g.:
+#   -A DOCKER-USER -i tailscale0 -j RETURN
+#   -A DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 -j RETURN
+*filter
+:DOCKER-USER - [0:0]
+-A DOCKER-USER -i docker+ -j RETURN
+-A DOCKER-USER -i br-+ -j RETURN
+-A DOCKER-USER -o docker+ -m conntrack --ctstate NEW -j DROP
+-A DOCKER-USER -o br-+ -m conntrack --ctstate NEW -j DROP
+COMMIT
+$DOCKER_USER_END
+EOF
+for f in /etc/ufw/after.rules /etc/ufw/after6.rules; do
+    sudo test -f "$f" || die "$f not found, run server-setup first."
+    sudo sed "\|^$DOCKER_USER_BEGIN\$|,\|^$DOCKER_USER_END\$|d" "$f" >"$TMP/after.rules"
+    cat "$TMP/docker-user.rules" >>"$TMP/after.rules"
+    sudo cp "$TMP/after.rules" "$f"   # cp onto the file keeps its owner and mode
+done
+sudo ufw reload >/dev/null
+
 sudo systemctl enable docker >/dev/null 2>&1
 sudo systemctl restart docker
 
@@ -336,28 +378,54 @@ if gh auth status >/dev/null 2>&1; then pass "GitHub CLI logged in"; else fail "
 if systemctl is-active --quiet docker; then pass "docker service running"; else fail "docker service not running"; fi
 if id -nG "$USER" | tr ' ' '\n' | grep -qx docker; then pass "$USER in docker group (active after the next login)"; else fail "$USER not in docker group"; fi
 if [[ $(jq -r '.ip // empty' /etc/docker/daemon.json 2>/dev/null) == 127.0.0.1 ]]; then pass "daemon.json: \"ip\": \"127.0.0.1\""; else fail "daemon.json has no \"ip\": \"127.0.0.1\""; fi
-
-# A real container with -p and no address must end up on 127.0.0.1 only
-CHECK_PORT=18765 CHECK_NAME=env-setup-port-check
-sudo docker rm -f "$CHECK_NAME" >/dev/null 2>&1 || true
-if sudo docker run -d --rm --name "$CHECK_NAME" -p "$CHECK_PORT:80" busybox sleep 60 >/dev/null 2>"$TMP/docker.err"; then
-    sleep 1
-    ADDRS=$(ss -Htln "( sport = :$CHECK_PORT )" | awk '{ print $4 }' | paste -sd ' ' -)
-    NAT=$(sudo iptables -t nat -S DOCKER 2>/dev/null | grep -- "--dport $CHECK_PORT " || true)
-    sudo docker rm -f "$CHECK_NAME" >/dev/null 2>&1 || true
-    if [[ -n $ADDRS ]]; then
-        if grep -qvE '^(127\.0\.0\.1|\[::1\]):' <<<"${ADDRS// /$'\n'}"; then
-            fail "-p $CHECK_PORT:80 is published on: $ADDRS"
-        else
-            pass "-p $CHECK_PORT:80 is published only on: $ADDRS"
-        fi
-    elif [[ -n $NAT ]]; then
-        if [[ $NAT == *"-d 127.0.0.1/32"* ]]; then pass "-p $CHECK_PORT:80 forwarded only for 127.0.0.1"; else fail "-p $CHECK_PORT:80 forwarded for: $NAT"; fi
-    else
-        fail "could not see where -p $CHECK_PORT:80 was published"
-    fi
+if [[ $(jq -r '."default-network-opts".bridge."com.docker.network.bridge.host_binding_ipv4" // empty' /etc/docker/daemon.json 2>/dev/null) == 127.0.0.1 ]]; then
+    pass "daemon.json: host_binding_ipv4 127.0.0.1 for new networks"
 else
-    fail "test container did not start: $(tail -n 1 "$TMP/docker.err")"
+    fail "daemon.json has no default-network-opts host_binding_ipv4 127.0.0.1"
+fi
+for fw in iptables ip6tables; do
+    if sudo "$fw" -C DOCKER-USER -o docker+ -m conntrack --ctstate NEW -j DROP 2>/dev/null &&
+        sudo "$fw" -C DOCKER-USER -o br-+ -m conntrack --ctstate NEW -j DROP 2>/dev/null; then
+        pass "$fw DOCKER-USER drops outside access to containers"
+    else
+        fail "$fw DOCKER-USER has no DROP rules (sudo ufw reload, then sudo $fw -S DOCKER-USER)"
+    fi
+done
+
+# A real container with -p and no address must end up on 127.0.0.1 only, on the
+# default bridge and on a network of its own, like the ones Compose creates
+CHECK_PORT=18765 CHECK_NAME=env-setup-port-check
+check_publish() { # <where> [docker run options]
+    local where=$1 addrs nat
+    shift
+    sudo docker rm -f "$CHECK_NAME" >/dev/null 2>&1 || true
+    if ! sudo docker run -d --rm --name "$CHECK_NAME" "$@" -p "$CHECK_PORT:80" busybox sleep 60 >/dev/null 2>"$TMP/docker.err"; then
+        fail "test container ($where) did not start: $(tail -n 1 "$TMP/docker.err")"
+        return
+    fi
+    sleep 1
+    addrs=$(ss -Htln "( sport = :$CHECK_PORT )" | awk '{ print $4 }' | paste -sd ' ' -)
+    nat=$(sudo iptables -t nat -S DOCKER 2>/dev/null | grep -- "--dport $CHECK_PORT " || true)
+    sudo docker rm -f "$CHECK_NAME" >/dev/null 2>&1 || true
+    if [[ -n $addrs ]]; then
+        if grep -qvE '^(127\.0\.0\.1|\[::1\]):' <<<"${addrs// /$'\n'}"; then
+            fail "-p $CHECK_PORT:80 ($where) is published on: $addrs"
+        else
+            pass "-p $CHECK_PORT:80 ($where) is published only on: $addrs"
+        fi
+    elif [[ -n $nat ]]; then
+        if [[ $nat == *"-d 127.0.0.1/32"* ]]; then pass "-p $CHECK_PORT:80 ($where) forwarded only for 127.0.0.1"; else fail "-p $CHECK_PORT:80 ($where) forwarded for: $nat"; fi
+    else
+        fail "could not see where -p $CHECK_PORT:80 ($where) was published"
+    fi
+}
+check_publish "default bridge"
+sudo docker network rm "$CHECK_NAME" >/dev/null 2>&1 || true
+if sudo docker network create "$CHECK_NAME" >/dev/null 2>"$TMP/docker.err"; then
+    check_publish "own network" --network "$CHECK_NAME"
+    sudo docker network rm "$CHECK_NAME" >/dev/null 2>&1 || true
+else
+    fail "test network could not be created: $(tail -n 1 "$TMP/docker.err")"
 fi
 
 if [[ $LOCK_IP == yes ]]; then

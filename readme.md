@@ -52,7 +52,7 @@ bash -c "$(wget -qO- https://raw.githubusercontent.com/sobanieca/env-setup/maste
 ```
 
 Sets your git name and email, installs the GitHub CLI and logs you in (also used as git credentials), installs Docker
-with published ports bound to `127.0.0.1`, plus jsonr, sqlr, rfm and todoer, locks SSH to the IP you log in from, and
+with published ports bound to `127.0.0.1` and outside access to containers blocked, plus jsonr, sqlr, rfm and todoer, locks SSH to the IP you log in from, and
 sets up `claude-rc-service` and `claude-ping-cron` in `~/code`. Log out and in again when it is done.
 
 ## Neovim (optional, as the new user)

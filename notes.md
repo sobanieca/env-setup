@@ -242,7 +242,35 @@ networkingMode=mirrored
 
 ## Docker
 
-`dev-setup` sets `"ip": "127.0.0.1"` in `/etc/docker/daemon.json`, so published ports bind to localhost by default.
-Docker writes its own iptables rules and ufw does not filter published ports, so without it every `-p` port would be
-open to the internet. To expose a port externally, set the address explicitly (e.g. `-p 0.0.0.0:8080:80`) and remember
-that ufw does not block it.
+Docker writes its own iptables rules and ufw does not filter published ports, so out of the box every `-p` port is open
+to the internet. `dev-setup` closes this in two layers:
+
+1. **Bind to localhost.** `/etc/docker/daemon.json` sets `"ip": "127.0.0.1"` (the default bridge) and
+   `default-network-opts.bridge."com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"` (every network created
+   afterwards, like the one Compose makes per project). `"ip"` alone does not cover those networks: there `-p 8080:80`
+   binds to `0.0.0.0` and `[::]`. The option is stored when a network is created, so a network from before the change
+   still binds publicly until it is created again (`docker compose down`, then `up`).
+2. **Drop outside access in `DOCKER-USER`.** A block between `# >>> env-setup: docker-user >>>` markers in
+   `/etc/ufw/after.rules` and `/etc/ufw/after6.rules` lets traffic from the Docker bridges (`docker*`, `br-*`) and
+   replies through, and drops every new connection from anywhere else to a container. This also catches a port
+   published on `0.0.0.0` or `[::]` explicitly. ufw loads the block on boot and on `ufw reload`, and Docker keeps the
+   rules of `DOCKER-USER`. The host itself still reaches every published port.
+
+Check it:
+
+```bash
+sudo iptables -S DOCKER-USER; sudo ip6tables -S DOCKER-USER
+docker ps --format '{{.Names}} {{.Ports}}'   # no 0.0.0.0 or [::] expected
+```
+
+To let in a VPN or to open a port to everyone, add a line above the DROP lines of the block in both files, then
+`sudo ufw reload` (`dev-setup` rewrites the block when run again):
+
+```
+-A DOCKER-USER -i tailscale0 -j RETURN
+-A DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 -j RETURN
+```
+
+`DOCKER-USER` sees a packet after Docker rewrote its destination to the container, so match the published host port
+with `--ctorigdstport`, not `--dport`. Not covered: containers with `--network host` (ufw's default deny on input
+covers those) and Docker's nftables firewall backend, which does not use `DOCKER-USER` (the default is iptables).
